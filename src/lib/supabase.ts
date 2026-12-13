@@ -21,7 +21,7 @@ function clean(value: unknown): string {
 }
 
 /** Приводит адрес проекта к виду https://<ref>.supabase.co. */
-function normalizeUrl(raw: string): { url: string; fixed: string[] } {
+export function normalizeUrl(raw: string): { url: string; fixed: string[] } {
   const fixed: string[] = [];
   let u = raw;
   if (!u) return { url: '', fixed };
@@ -45,6 +45,45 @@ function normalizeUrl(raw: string): { url: string; fixed: string[] } {
   return { url: u, fixed };
 }
 
+/**
+ * Исправляет ключ, вставленный с повтором:
+ *   sb_publishable_sb_publishable_ABCABC  →  sb_publishable_ABC
+ */
+export function normalizeKey(raw: string): { key: string; fixed: string[] } {
+  const fixed: string[] = [];
+  let k = raw;
+  // ключ целиком вставлен два раза подряд
+  const h = k.length / 2;
+  if (k.length >= 40 && Number.isInteger(h) && k.slice(0, h) === k.slice(h)) {
+    k = k.slice(0, h);
+    fixed.push('убран повтор ключа');
+  }
+  for (const prefix of ['sb_publishable_', 'sb_secret_']) {
+    if (!k.startsWith(prefix)) continue;
+    // повторённый префикс
+    while (k.startsWith(prefix + prefix)) {
+      k = k.slice(prefix.length);
+      if (!fixed.length) fixed.push('убран повторённый префикс ключа');
+    }
+    // тело ключа, вставленное два раза подряд
+    let body = k.slice(prefix.length);
+    if (body.startsWith(prefix)) body = body.slice(prefix.length);
+    const half = body.length / 2;
+    if (body.length >= 20 && Number.isInteger(half) && body.slice(0, half) === body.slice(half)) {
+      body = body.slice(0, half);
+      fixed.push('убран повтор ключа');
+    }
+    k = prefix + body;
+  }
+  // JWT-ключ, вставленный дважды подряд
+  const jwt = k.match(/^(eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)eyJ/);
+  if (jwt && k === jwt[1] + jwt[1]) {
+    k = jwt[1];
+    fixed.push('убран повтор ключа');
+  }
+  return { key: k, fixed };
+}
+
 /** Секретный ключ в браузере — это утечка полного доступа к базе. */
 function isSecretKey(key: string): boolean {
   if (key.startsWith('sb_secret_')) return true;
@@ -62,9 +101,10 @@ function isSecretKey(key: string): boolean {
 const env = import.meta.env;
 const rawUrl = clean(env.VITE_SUPABASE_URL);
 // основное имя + допустимые альтернативы (новые ключи Supabase называются «publishable»)
-const rawKey = clean(env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_KEY);
+const envKey = clean(env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_KEY);
+const { key: rawKey, fixed: keyFixed } = normalizeKey(envKey);
 
-const { url, fixed } = normalizeUrl(rawUrl);
+const { url, fixed: urlFixed } = normalizeUrl(rawUrl);
 
 export type ConfigProblem = 'missing_url' | 'bad_url' | 'missing_key' | 'secret_key' | null;
 
@@ -93,8 +133,11 @@ const HINTS: Record<Exclude<ConfigProblem, null>, string> = {
 
 if (configProblem) {
   console.error(`[K.Clinic] Supabase не подключён: ${HINTS[configProblem]}`);
-} else if (fixed.length) {
-  console.warn(`[K.Clinic] Адрес VITE_SUPABASE_URL автоматически исправлен (${fixed.join(', ')}). Исправьте значение в Vercel.`);
+} else {
+  if (urlFixed.length)
+    console.warn(`[K.Clinic] Адрес VITE_SUPABASE_URL автоматически исправлен (${urlFixed.join(', ')}). Исправьте значение в Vercel.`);
+  if (keyFixed.length)
+    console.warn(`[K.Clinic] Ключ VITE_SUPABASE_ANON_KEY автоматически исправлен (${keyFixed.join(', ')}). Исправьте значение в Vercel.`);
 }
 
 export const supabase: SupabaseClient | null = isConfigured
