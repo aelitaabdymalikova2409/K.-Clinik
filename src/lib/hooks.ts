@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { logError } from './errors';
 
 /** Загрузка данных с состояниями loading / error и перезапуском. */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -16,6 +17,7 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
         if (id === counter.current) setData(d);
       })
       .catch((e) => {
+        logError('Ошибка загрузки данных', e);
         if (id === counter.current) setError(e);
       })
       .finally(() => {

@@ -1,3 +1,9 @@
+/** Пишет понятную ошибку Supabase в консоль браузера (для диагностики, без ключей). */
+export function logError(context: string, err: unknown) {
+  const e = err as { message?: string; code?: string; details?: string; hint?: string; status?: number } | null;
+  console.error(`[K.Clinic] ${context}:`, e?.message ?? err, e?.code ? `(code ${e.code})` : '', e?.hint ?? '');
+}
+
 /** Достаёт код ошибки (SLOT_TAKEN, NOT_FOUND …) из ошибки Supabase/PostgREST. */
 export function errorCode(err: unknown): string {
   const msg =

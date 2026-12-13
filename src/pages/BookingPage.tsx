@@ -5,7 +5,7 @@ import { ErrorState, Loading, NotConfigured } from '../components/ui';
 import { useI18n } from '../i18n';
 import { bookAppointment, fetchDoctorCalendar, fetchSlots, isConfigured } from '../lib/api';
 import { addDays, bishkekToday, toISO } from '../lib/dates';
-import { errorCode } from '../lib/errors';
+import { errorCode, logError } from '../lib/errors';
 import { usePageMeta } from '../lib/hooks';
 import { Link, useRouter } from '../lib/router';
 import { useSiteData } from '../lib/siteData';
@@ -79,6 +79,7 @@ export function BookingPage() {
       window.scrollTo({ top: 0 });
     } catch (e) {
       const code = errorCode(e);
+      if (code === 'UNKNOWN') logError('Не удалось создать запись', e);
       const errs = t.booking.errors as Record<string, string>;
       setFormError(errs[code] ?? t.common.error);
       if (code === 'SLOT_TAKEN') {
@@ -343,7 +344,10 @@ function DatePicker({ doctorId, value, onChange }: { doctorId: string; value: st
     setErr(false);
     fetchDoctorCalendar(doctorId)
       .then(setCal)
-      .catch(() => setErr(true));
+      .catch((e) => {
+        logError('Не удалось загрузить расписание врача', e);
+        setErr(true);
+      });
   }, [doctorId]);
 
   const cells = useMemo(() => {
@@ -441,7 +445,10 @@ function TimePicker({
     setErr(false);
     fetchSlots(doctorId, date)
       .then((s) => alive && setSlots(s))
-      .catch(() => alive && setErr(true));
+      .catch((e) => {
+        logError('Не удалось загрузить свободное время', e);
+        if (alive) setErr(true);
+      });
     return () => {
       alive = false;
     };
