@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { Loading, Modal, NotConfigured, StatusBadge } from '../components/ui';
 import { useI18n } from '../i18n';
 import { cancelMyAppointment, getMyAppointment, isConfigured } from '../lib/api';
-import { errorCode } from '../lib/errors';
+import { errorCode, logError } from '../lib/errors';
 import { usePageMeta } from '../lib/hooks';
 import { Link, useRouter } from '../lib/router';
 import { useSiteData } from '../lib/siteData';
@@ -50,7 +50,8 @@ export function MyBookingPage() {
         setAppt(null);
         setState('notfound');
       }
-    } catch {
+    } catch (e) {
+      logError('Не удалось загрузить запись', e);
       setState('error');
     }
   };
